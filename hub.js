@@ -252,9 +252,38 @@ function createHub(opts = {}) {
 
   // ---- paket pengaturan ----
   const PRESET_FILE = path.join(DATA_DIR, 'hub-presets.json'); const presets = loadJson(PRESET_FILE, {});
-  const BUILTIN = { 'Contoh: PvE santai': { builtin: true, rules: { mp_team_ff: 0, mp_no_raid: 1 }, pvp: false }, 'Contoh: Hardcore': { builtin: true, rules: { mp_team_ff: 1, mp_loot_pct: 70, mp_raid_level: 3 }, pvp: true } };
+  const DISCORD = 'https://discord.gg/9ysYwRZnP';
+  const msg = (text, every) => ({ text, mode: 'every', every, at: '', on: true });
+  const swap = (give, qty, get) => ({ give: { id: give, qty }, get: { id: get, qty: 1 } });
+  const BUILTIN = { 'Indonesia Server': { builtin: true, pvp: true,
+      rules: { perk_wxnj: 0, perk_cybb: 0, perk_byt: 1, perk_xgzz: 1, perk_qldy: 1, perk_djjh: 0, perk_jtcl: 0, perk_jzs: 0, perk_exp: 0,
+        mp_bk_every: 45, mp_bk_open: 10, mp_bk_gas: 10, mp_npc_budget: 1000, mp_vehicle_budget: 15, mp_bring_own: 0,
+        mp_item_life: 45, mp_crate_respawn: 45, mp_raid_level: 3, mp_lock_battery_days: 25, mp_loot_pct: 25 },
+      difficulty: 'Veteran', tweaks: { max: { zombie: 1000, survivor: 25, bandit: 25 }, drop: { survivor: 5, army: 5, bandit: 5 },
+        trade: [swap(1, 3, 18), swap(2, 3, 20), swap(4, 2, 54), swap(1065, 1, 85), swap(1067, 1, 19), swap(1068, 1, 11), swap(1127, 2, 59), swap(1072, 1, 158)] },
+      // Bandage x2, Flare x2, MRE, Baseball Bat, Warm Hat, Jeans, School Backpack, Hoodie, Christmas Presents
+      kit: { on: true, respawn: true, cond: 100, items: [18, 18, 20, 20, 85, 203, 254, 300, 453, 356, 749] },
+      announce: { join: '', list: [
+        msg('Welcome to MDZ+ Expansion (3.0.0-mp29b Indonesia Server)! for concerns and issues you may open ticket at ' + DISCORD, 10),
+        msg('Thank you for playing MiniDayZ+ Expansion MP mod Servers, For issues and suggestions and updates, join discord ' + DISCORD, 15),
+        msg('For issues and Bug reports go to #bug-reports on Civert Basement discord.', 16),
+        msg('Event Tukar Barang Untuk membuka Menu Di Chat Ketik [ !tukar ]', 15) ] } },
+    'Contoh: PvE santai': { builtin: true, rules: { mp_team_ff: 0, mp_no_raid: 1 }, pvp: false }, 'Contoh: Hardcore': { builtin: true, rules: { mp_team_ff: 1, mp_loot_pct: 70, mp_raid_level: 3 }, pvp: true } };
   const allPresets = () => Object.assign({}, BUILTIN, presets);
-  const presetSummary = (n, p) => ({ name: n, builtin: !!p.builtin, at: p.at || null, rules: Object.keys(p.rules || {}).length, kit: p.kit ? (p.kit.items || []).length : null, pvp: p.pvp === undefined ? null : !!p.pvp, announce: p.announce ? (p.announce.list || []).length : null });
+  const presetSummary = (n, p) => ({ difficulty: p.difficulty || null, trade: p.tweaks ? (p.tweaks.trade || []).length : null, name: n, builtin: !!p.builtin, at: p.at || null, rules: Object.keys(p.rules || {}).length, kit: p.kit ? (p.kit.items || []).length : null, pvp: p.pvp === undefined ? null : !!p.pvp, announce: p.announce ? (p.announce.list || []).length : null });
+  // kesulitan dan batas NPC / drop dijalankan lewat start.js; yang gagal dikembalikan sebagai daftar peringatan
+  async function presetExtras(p) {
+    const warn = [];
+    if (p.difficulty) { try { if (!api.difficultyFn) throw new Error('butuh start.js terbaru'); await api.difficultyFn(p.difficulty); } catch (e) { warn.push('kesulitan: ' + e.message); } }
+    if (p.tweaks) {
+      try {
+        if (!api.tweaksFn) throw new Error('butuh start.js terbaru');
+        const t = twClean(Object.assign({}, tweaks, p.tweaks));          // daftar !tukar yang sudah ada dipertahankan
+        tweaks = t; saveJsonSoon(TW_FILE, tweaks); await api.tweaksFn(t);   // daftar tukar tetap tersimpan walau batas NPC gagal
+      } catch (e) { warn.push('batas NPC / drop: ' + e.message); }
+    }
+    return warn;
+  }
   function presetApply(p) {
     const cur = rulesNow || {}; let n = 0;
     RULE_DEFS.forEach(d => { const k = d[0]; if (p.rules && p.rules[k] !== undefined) { sendAc('rule', { key: k, value: p.rules[k] }); n++; } else if (cur[k] !== undefined) { sendAc('rule', { key: k, value: '' }); n++; } });
@@ -686,12 +715,22 @@ load();setInterval(load,5000);
         if (!presets[name] && Object.keys(presets).length >= 30) return res.end('{"ok":false,"error":"maksimal 30 paket"}');
         const copy = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o));
         presets[name] = { at: Date.now(), rules: Object.assign({}, hostState.rules || rulesNow || {}), kit: copy(hostState.kit), pvp: hostState.pvp === undefined ? undefined : !!hostState.pvp, announce: copy(hostState.announce) };
-        saveJsonSoon(PRESET_FILE, presets); log(`admin: paket "${name}" disimpan`); return res.end('{"ok":true}');
+        const snap = presets[name];
+        snap.tweaks = copy(tweaks);
+        // kesulitan dibaca dari game host; bila gagal, paket tetap disimpan tanpa kesulitan
+        Promise.resolve(api.difficultyFn ? api.difficultyFn(null) : null).catch(() => null).then(d => {
+          if (d && d.level) snap.difficulty = d.level;
+          saveJsonSoon(PRESET_FILE, presets); log(`admin: paket "${name}" disimpan`);
+          res.end(JSON.stringify({ ok: true, warn: snap.difficulty ? [] : ['kesulitan tidak terbaca, tidak ikut disimpan'] }));
+        });
+        return;
       }
       if (url.pathname === '/admin/presetload') {
         const n = String(url.searchParams.get('name') || ''), p = allPresets()[n];
         if (!p) return res.end('{"ok":false,"error":"paket tidak ada"}'); if (!host) return res.end('{"ok":false,"error":"host offline"}');
-        const c = presetApply(p); log(`admin: paket "${n}" dimuat (${c} aturan)`); sendAc('say', { text: 'Pengaturan server diganti: ' + n }); return res.end(JSON.stringify({ ok: true, rules: c }));
+        const c = presetApply(p); log(`admin: paket "${n}" dimuat (${c} aturan)`); sendAc('say', { text: 'Pengaturan server diganti: ' + n });
+        presetExtras(p).then(warn => { if (warn.length) log(`paket "${n}": gagal sebagian - ${warn.join('; ')}`); res.end(JSON.stringify({ ok: true, rules: c, warn })); });
+        return;
       }
       if (url.pathname === '/admin/presetdel') { const n = String(url.searchParams.get('name') || ''); if (BUILTIN[n]) return res.end('{"ok":false,"error":"paket contoh tidak bisa dihapus"}'); delete presets[n]; saveJsonSoon(PRESET_FILE, presets); return res.end('{"ok":true}'); }
       if (url.pathname === '/admin/giftdel') { const i = Number(url.searchParams.get('i')); if (i >= 0 && i < gifts.length) { gifts.splice(i, 1); saveGifts(); } return res.end('{"ok":true}'); }

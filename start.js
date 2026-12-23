@@ -10,7 +10,7 @@ const env = process.env;
 const PORT = Number(env.PORT) || 7777;
 const DATA_DIR = env.DATA_DIR || '/data';          // pasang Railway Volume di /data supaya dunia tersimpan
 const cfg = {
-  name: env.SERVER_NAME || 'MiniDayZ+ Expansion-3.0.0-mp29a Indonesia Server',
+  name: env.SERVER_NAME || 'MiniDayZ+ Expansion-3.0.0-mp29b Indonesia Server',
   pw: env.SERVER_PASSWORD || '',
   max: Number(env.MAX_PLAYERS) || 40,
   pvp: env.PVP === '0' ? 0 : 1,
@@ -339,9 +339,9 @@ setInterval(async () => {
     if (trSerial === null) { const r = await cur.page.evaluate(pageTradeInit); if (!r.ok) return; trSerial = r.serial; return; }
     const r = await cur.page.evaluate(pageChatNew, trSerial); trSerial = r.serial;
     for (const l of r.lines) {
-      const m = /^\/(tukar|trade)\s*(\d*)\s*$/i.exec(String(l.text || '').trim()); if (!m) continue;
+      const m = /^[!.\/](tukar|trade)\s*(\d*)\s*$/i.exec(String(l.text || '').trim()); if (!m) continue;
       const peer = String(l.id), say = text => cur.page.evaluate(pageSay, { peer, text });
-      if (!m[2]) { await say('Daftar tukar: ' + tbl.map((t, i) => (i + 1) + ') ' + t.give.qty + 'x ' + hub.itemName(t.give.id) + ' -> ' + t.get.qty + 'x ' + hub.itemName(t.get.id)).join(' | ') + '. Ketik /tukar NOMOR'); continue; }
+      if (!m[2]) { await say('Daftar tukar: ' + tbl.map((t, i) => (i + 1) + ') ' + t.give.qty + 'x ' + hub.itemName(t.give.id) + ' -> ' + t.get.qty + 'x ' + hub.itemName(t.get.id)).join(' | ') + '. Ketik !tukar NOMOR'); continue; }
       const t = tbl[Number(m[2]) - 1]; if (!t) { await say('Nomor tukar tidak ada.'); continue; }
       if (trBusy[peer]) continue; trBusy[peer] = 1;
       doTrade(cur.page, peer, t).catch(e => console.log('tukar error:', e.message)).finally(() => setTimeout(() => { delete trBusy[peer]; }, 3000));
@@ -400,7 +400,22 @@ hub.server.listen(PORT, '0.0.0.0', () => { console.log('hub siap di port', PORT)
 
 let failures = 0;
 async function launch() {
-  const { chromium } = require('playwright');
+  let chromium; try { chromium = require('playwright').chromium; } catch (e) { chromium = require('playwright-core').chromium; }
+  // Hosting tanpa terminal/root (mis. Altare): pakai Chromium bawaan paket @sparticuz/chromium (sudah membawa library sistem), tanpa "playwright install".
+  let exePath, spk;
+  if (env.CHROMIUM_PKG !== '0') { try {
+    spk = require('@sparticuz/chromium');
+    const fs = require('fs'), cp = require('child_process');
+    const df = () => { try { return cp.execSync('df -k /tmp | tail -1', { encoding: 'utf8' }).trim(); } catch (e) { return '?'; } };
+    console.log('ruang /tmp:', df());
+    // sisa ekstraksi lama/terpotong (ENOSPC) bikin SIGSEGV: bersihkan, ekstrak ulang, cek ukuran
+    for (const f of ['chromium', 'al2023', 'fonts', 'swiftshader', 'swiftshader.tar.br', 'chromium.br', 'fonts.tar.br', 'al2.tar.br', 'al2023.tar.br', 'libvk_swiftshader.so', 'vk_swiftshader_icd.json', 'libGLESv2.so', 'libEGL.so']) { try { fs.rmSync('/tmp/' + f, { recursive: true, force: true }); } catch (e) {} }
+    exePath = await spk.executablePath();
+    const sz = fs.statSync(exePath).size;
+    console.log('ukuran Chromium:', Math.round(sz / 1048576) + 'MB', '| ruang /tmp sesudah:', df());
+    if (sz < 100 * 1048576) throw new Error('Chromium terpotong (' + sz + ' byte): ruang /tmp/disk habis. Kosongkan disk di Altare.');
+    console.log('Chromium dari @sparticuz/chromium:', exePath);
+  } catch (e) { exePath = undefined; if (e.code !== 'MODULE_NOT_FOUND') console.log('@sparticuz/chromium gagal:', e.message); } }
   const profile = path.join(fs.existsSync(DATA_DIR) ? DATA_DIR : path.join(__dirname, '.data'), 'profile');
   fs.mkdirSync(profile, { recursive: true });
   const qs = (o) => Object.entries(o).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');   // game memakai decodeURIComponent: spasi harus %20, bukan +
@@ -417,10 +432,19 @@ async function launch() {
   if (!(hasLocal && !env.GAME_URL)) console.log('PERINGATAN: folder game/ tidak ada. Jalankan: bash setup-game.sh NAMA-APK.apk  (agar versi game host selalu sama dengan APK pemain)');
   try {
     const ctx = await chromium.launchPersistentContext(profile, {
-      headless: true, viewport: { width: Number(env.VIEW_W) || 640, height: Number(env.VIEW_H) || 360 },
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
-        '--disable-backgrounding-occluded-windows', ...(env.DISABLE_GPU === '1' ? ['--disable-gpu', '--disable-software-rasterizer'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--in-process-gpu']),
-        '--disable-extensions', '--disable-features=site-per-process,TranslateUI', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--allow-running-insecure-content'],
+      headless: true, ...(exePath ? { executablePath: exePath } : {}), viewport: { width: Number(env.VIEW_W) || 640, height: Number(env.VIEW_H) || 360 },
+      args: (() => {
+        const mine = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-extensions', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--allow-running-insecure-content'];
+        const gpu = env.DISABLE_GPU === '1' ? ['--disable-gpu', '--disable-software-rasterizer'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--in-process-gpu'];
+        const orig = [...mine, ...gpu, '--disable-features=site-per-process,TranslateUI'];
+        if (!exePath || !spk || !Array.isArray(spk.args)) return orig;
+        // Chromium paket @sparticuz sering SIGSEGV dengan argumen biasa: coba bergantian 3 varian tiap kali gagal.
+        const v = failures % 3; console.log('varian argumen Chromium:', v);
+        if (v === 1) return [...new Set([...spk.args, '--disable-dev-shm-usage', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--allow-running-insecure-content'])];
+        if (v === 0) return [...new Set([...spk.args.filter(x => x !== '--single-process' && x !== '--no-zygote'), '--disable-dev-shm-usage', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--allow-running-insecure-content'])];
+        return [...mine, '--disable-gpu', '--disable-software-rasterizer', '--no-zygote', '--disable-features=site-per-process,TranslateUI'];
+      })(),
+
     });
     if (Object.keys(WANT_VARS).length) {
       // Mengisi variabel global setelah event menu menimpanya (Difficulty = "Regular", dlc_* = 0), dan sebelum dunia dimulai.

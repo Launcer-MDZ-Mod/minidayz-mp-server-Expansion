@@ -219,15 +219,28 @@ function cadangan(){
 
 function trade(){
   const TW=U.tw||{max:{zombie:0,survivor:0,bandit:0},drop:{survivor:100,army:100,bandit:100},trade:[]};if(!TW.trade)TW.trade=[];U.tw=TW;
-  const pick=(o,TW)=>h('input',{type:'text',list:'itemsdl',value:ITEMS.some(i=>i[0]===o.id)?nm(o.id):'',placeholder:'ketik nama barang',style:'width:160px',onchange:e=>{const v=e.target.value.trim().toLowerCase();const it=ITEMS.find(x=>String(x[1]).toLowerCase()===v)||ITEMS.find(x=>String(x[1]).toLowerCase().includes(v));if(it&&v){o.id=it[0];e.target.value=it[1];U.tw=TW;}else{alert('Barang "'+e.target.value+'" tidak ditemukan, pilih dari daftar.');e.target.value=ITEMS.some(x=>x[0]===o.id)?nm(o.id):'';}}});
-  return h('div',{},h('datalist',{id:'itemsdl'},ITEMS.map(x=>h('option',{value:x[1]}))),h('div',{class:'c'},
-    h('h4',{},'Trade: tukar barang dengan survivor (pemain ketik /tukar di chat)'),
-    h('small',{},'Pemain mengetik /tukar untuk melihat daftar, lalu /tukar NOMOR. Barang diambil dari tas pemain, lalu barang tujuan diberikan. Ketik nama barang lalu pilih dari daftar.'),
-    TW.trade.map((t,i)=>h('div',{},(i+1)+'. Beri ',h('input',{type:'number',min:1,value:t.give.qty,style:'width:50px',oninput:e=>{t.give.qty=Number(e.target.value)||1;U.tw=TW;}}),' x ',pick(t.give,TW),
-      ' → dapat ',h('input',{type:'number',min:1,value:t.get.qty,style:'width:50px',oninput:e=>{t.get.qty=Number(e.target.value)||1;U.tw=TW;}}),' x ',pick(t.get,TW),' ',
-      b('Hapus',()=>{TW.trade.splice(i,1);U.tw=TW;draw();},'r'))),
+  if(U.tcat===undefined){U.tcat='all';U.tq='';U.tsl=null;}
+  const cats=['all'].concat([...new Set(ITEMS.map(x=>x[2]))]);
+  const slot=(i,side)=>{const o=TW.trade[i][side],on=U.tsl&&U.tsl.i===i&&U.tsl.s===side;
+    return h('button',{class:on?'on':'',style:'min-width:120px',title:'klik lalu pilih barang di daftar bawah',onclick:()=>{U.tsl={i,s:side};draw();}},ITEMS.some(x=>x[0]===o.id)?nm(o.id):'#'+o.id);};
+  const listBox=h('div',{class:'it'});
+  const fill=()=>{const q=U.tq.toLowerCase().trim();
+    const L=ITEMS.filter(x=>x[3]!==0&&(U.tcat==='all'||x[2]===U.tcat)&&(!q||String(x[1]).toLowerCase().includes(q)||String(x[0])===q)).slice(0,80);
+    listBox.replaceChildren(...(L.length?L.map(x=>h('div',{onclick:()=>{if(!U.tsl){alert('Klik dulu tombol "Beri" atau "Dapat" pada salah satu baris tukar.');return;}
+      TW.trade[U.tsl.i][U.tsl.s].id=x[0];U.tw=TW;draw();}},x[1]+' ',h('small',{},x[2]+' #'+x[0]))):[h('small',{},'Tidak ada barang cocok.')]));};
+  fill();
+  const sel=U.tsl&&TW.trade[U.tsl.i]?'Memilih untuk baris '+(U.tsl.i+1)+' ('+(U.tsl.s==='give'?'Beri':'Dapat')+'). Klik barang di daftar.':'Klik tombol barang pada baris di atas (Beri / Dapat), lalu pilih dari daftar.';
+  return h('div',{},h('div',{class:'c'},
+    h('h4',{},'Trade: tukar barang dengan survivor (pemain ketik !tukar di chat)'),
+    h('small',{},'Pemain mengetik !tukar untuk melihat daftar, lalu !tukar NOMOR. Barang diambil dari tas pemain, lalu barang tujuan diberikan.'),
+    TW.trade.map((t,i)=>h('div',{style:'margin:4px 0'},(i+1)+'. Beri ',h('input',{type:'number',min:1,value:t.give.qty,style:'width:50px',oninput:e=>{t.give.qty=Number(e.target.value)||1;U.tw=TW;}}),' x ',slot(i,'give'),
+      ' → dapat ',h('input',{type:'number',min:1,value:t.get.qty,style:'width:50px',oninput:e=>{t.get.qty=Number(e.target.value)||1;U.tw=TW;}}),' x ',slot(i,'get'),' ',
+      b('Hapus',()=>{TW.trade.splice(i,1);if(U.tsl)U.tsl=null;U.tw=TW;draw();},'r'))),
     b('Tambah tukar',()=>{if(TW.trade.length<20){TW.trade.push({give:{id:1,qty:1},get:{id:1,qty:1}});U.tw=TW;draw();}},'g'),h('br'),
-    b('Terapkan',()=>api('tweakset?t='+encodeURIComponent(JSON.stringify(TW))).then(j=>{alert(j.ok?'Tersimpan dan diterapkan.':j.error);}))));
+    b('Terapkan',()=>api('tweakset?t='+encodeURIComponent(JSON.stringify(TW))).then(j=>{alert(j.ok?'Tersimpan dan diterapkan.':j.error);}))),
+    h('div',{class:'c'},h('h4',{},'Pilih barang'),h('small',{},sel),h('br'),
+      h('select',{onchange:e=>{U.tcat=e.target.value;fill();}},cats.map(c=>h('option',{value:c,selected:c===U.tcat},c==='all'?'Semua':c))),' ',
+      h('input',{type:'text',value:U.tq,placeholder:'cari nama / ID',oninput:e=>{U.tq=e.target.value;fill();}}),listBox));
 }
 function event(){
   const L=(EV&&EV.events)||[],fmt=s=>s>=60?Math.floor(s/60)+' mnt '+(s%60)+' dtk':s+' dtk';
@@ -253,7 +266,7 @@ function event(){
   const AN=U.an||{on:false,min:15,msgs:[]};
   const annBox=h('div',{class:'c'},h('h4',{},'Pengumuman berkala'),
     h('label',{},h('input',{type:'checkbox',checked:!!AN.on,onchange:e=>{AN.on=e.target.checked;U.an=AN;}}),' Aktif'),' tiap ',h('input',{type:'number',min:1,max:240,value:AN.min,style:'width:60px',oninput:e=>{AN.min=Number(e.target.value)||15;U.an=AN;}}),' menit (pesan dikirim bergiliran saat host online)',h('br'),
-    h('textarea',{rows:4,style:'width:95%',placeholder:'satu pesan per baris, mis. Aturan: dilarang cheat. Tukar barang: ketik /tukar',oninput:e=>{AN.msgs=e.target.value.split('\n');U.an=AN;}},AN.msgs.join('\n')),h('br'),
+    h('textarea',{rows:4,style:'width:95%',placeholder:'satu pesan per baris, mis. Aturan: dilarang cheat. Tukar barang: ketik !tukar',oninput:e=>{AN.msgs=e.target.value.split('\n');U.an=AN;}},AN.msgs.join('\n')),h('br'),
     b('Simpan pengumuman',()=>api('announceset?a='+encodeURIComponent(JSON.stringify(AN))).then(j=>{alert(j.ok?'Tersimpan.':j.error);})));
   let form;
   if(!D){form=h('div',{},h('h4',{},'Buat event'),b('Event baru',()=>{U.evD=newEv();draw();}));}
@@ -349,13 +362,13 @@ function jadwal(){
 }
 function paket(){
   return h('div',{},h('h4',{},'Paket pengaturan'),
-    PR.length?PR.map(p=>h('div',{class:'c'},h('b',{},p.name),p.builtin?' (contoh)':'',h('br'),
-      h('small',{},p.rules+' aturan'+(p.kit!==null?' · kit '+p.kit+' barang':'')+(p.pvp!==null?' · PvP '+(p.pvp?'nyala':'mati'):'')+(p.announce!==null?' · '+p.announce+' pengumuman':'')+(p.at?' · '+new Date(p.at).toLocaleDateString():'')),h('br'),
-      b('Muat',()=>{if(confirm('Muat paket "'+p.name+'"? Aturan yang tidak ada di paket dikembalikan ke bawaan. Berlaku langsung untuk semua pemain.'))api('presetload?name='+encodeURIComponent(p.name)).then(j=>{alert(j.ok?'Dimuat ('+j.rules+' perubahan aturan)':j.error);});},'r'),
+    PR.length?PR.map(p=>h('div',{class:'c'},h('b',{},p.name),p.builtin?' (bawaan)':'',h('br'),
+      h('small',{},p.rules+' aturan'+(p.difficulty?' · '+p.difficulty:'')+(p.trade?' · '+p.trade+' tukar':'')+(p.kit!==null?' · kit '+p.kit+' barang':'')+(p.pvp!==null?' · PvP '+(p.pvp?'nyala':'mati'):'')+(p.announce!==null?' · '+p.announce+' pengumuman':'')+(p.at?' · '+new Date(p.at).toLocaleDateString():'')),h('br'),
+      b('Muat',()=>{if(confirm('Muat paket "'+p.name+'"? Aturan yang tidak ada di paket dikembalikan ke bawaan. Berlaku langsung untuk semua pemain.'))api('presetload?name='+encodeURIComponent(p.name)).then(j=>{U.tw=null;alert(j.ok?'Dimuat ('+j.rules+' perubahan aturan)'+(j.warn&&j.warn.length?'\nGagal sebagian: '+j.warn.join('; '):''):j.error);});},'r'),
       p.builtin?null:b('Hapus',()=>{if(confirm('Hapus paket?'))api('presetdel?name='+encodeURIComponent(p.name)).then(load);},'g'))):h('small',{},'Belum ada.'),
     h('h4',{},'Simpan pengaturan sekarang'),h('input',{value:U.pn,placeholder:'nama paket',oninput:e=>{U.pn=e.target.value;}}),
-    b('Simpan',()=>{if(!U.pn.trim())return alert('Isi nama paket.');api('presetsave?name='+encodeURIComponent(U.pn)).then(j=>{if(!j.ok)alert(j.error);else{U.pn='';}load();});}),
-    h('small',{},' Disimpan: aturan dunia, kit awal, PvP, dan pengumuman yang sedang aktif. Paket "contoh" hanya contoh; semantik aturannya mengikuti label di tab Aturan.'));
+    b('Simpan',()=>{if(!U.pn.trim())return alert('Isi nama paket.');api('presetsave?name='+encodeURIComponent(U.pn)).then(j=>{if(!j.ok)alert(j.error);else{U.pn='';if(j.warn&&j.warn.length)alert('Tersimpan, tapi '+j.warn.join('; '));}load();});}),
+    h('small',{},' Disimpan: aturan dunia, kit awal, PvP, pengumuman, kesulitan, batas NPC, drop, dan daftar tukar. Paket "Contoh: ..." hanya contoh; semantik aturannya mengikuti label di tab Aturan.'));
 }
 function aturan(){
   const ru=S.rules||{};
