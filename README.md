@@ -1,6 +1,6 @@
-# Server MiniDayZ+ Reimagined (versi sendiri) Credit By:Madiz
+# Server MiniDayZ+ Expansion (versi sendiri) Credit By:Madiz
 
-Server multiplayer untuk game MiniDayZ+ Reimagined, dijalankan dari GitHub Codespace. Sudah disesuaikan untuk versi **2.3.9-mp27c** (protokol `np1`; pemain dan server harus memakai build yang sama).
+Server multiplayer untuk game MiniDayZ+ Expansion, dijalankan dari GitHub Codespace. Sudah disesuaikan untuk versi **3.0.0-mp29b** (protokol `np1`; pemain dan server harus memakai build yang sama).
 Kode ini ditulis sendiri (bukan salinan berkas pihak lain). Agar cocok dengan game, hub mengikuti protokol `np1`
 yang dipakai game; tabel nama barang dan nilai kesulitan diambil dari data game karena dibutuhkan agar perintah admin tepat.
 
@@ -67,12 +67,12 @@ Setelah muncul `HOST aktif`, buka tab **Pelabuhan** dan ubah port 8080 menjadi *
 | `PUBLIC_URL` | Alamat publik server untuk pendaftaran. Di Codespaces terisi otomatis dari nama codespace |
 
 ## Muncul di daftar server
-- Di APK 2.3.9-mp27c alamat daftar publik masih kosong, jadi tidak ada server yang tampil otomatis di daftar internet (termasuk milik orang lain). Server kita siap mendaftar begitu alamatnya ada: isi `REGISTRY_URL` (formatnya sama dengan server resmi).
+- Di APK 3.0.0-mp29b alamat daftar publik masih kosong, jadi tidak ada server yang tampil otomatis di daftar internet (termasuk milik orang lain). Server kita siap mendaftar begitu alamatnya ada: isi `REGISTRY_URL` (formatnya sama dengan server resmi).
 - Sekarang pemain bisa menambahkan alamat server ke daftar online di lobi. Hub menjawab `/rooms` (nama, jumlah pemain, slot, PvP, kata sandi), dan server yang pernah dimasuki muncul di daftar "terakhir dipakai".
 - Cek: `https://NAMA-CODESPACE-8080.app.github.dev/rooms`
 
 ## Game host dari situs Pages
-Kalau folder `game/` tidak ada, host memuat `GAME_URL` (bawaan: situs Pages). Cek versinya di log: `HOST aktif ... versi game=2.3.9-mp27c`. Kalau tertulis versi lain, isi situs Pages dari APK baru, atau pakai `setup-game.sh`.
+Kalau folder `game/` tidak ada, host memuat `GAME_URL` (bawaan: situs Pages). Cek versinya di log: `HOST aktif ... versi game=3.0.0-mp29b`. Kalau tertulis versi lain, isi situs Pages dari APK baru, atau pakai `setup-game.sh`.
 
 ## Memperbarui
 ```bash
