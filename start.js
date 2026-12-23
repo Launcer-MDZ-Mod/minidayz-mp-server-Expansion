@@ -19,7 +19,7 @@ const cfg = {
 };
 
 // Sumber game: GAME_URL (default: situs GitHub Pages milikmu) atau folder game/ lokal bila ada.
-const GAME_URL = env.GAME_URL || 'https://launcer-mdzhard.github.io/Minidayz-Expansion-Web-Public/';
+const GAME_URL = env.GAME_URL || 'https://launcer-mdz.github.io/ReimaginedMP/';
 const hasLocal = fs.existsSync(path.join(__dirname, 'game', 'index.html'));
 
 // Tingkat kesulitan dunia BARU (DIFFICULTY): game selalu mengisi "Regular" saat server membuat dunia baru.
